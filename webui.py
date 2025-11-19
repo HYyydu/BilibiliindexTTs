@@ -28,6 +28,7 @@ parser.add_argument("--model_dir", type=str, default="./checkpoints", help="Mode
 parser.add_argument("--fp16", action="store_true", default=False, help="Use FP16 for inference if available")
 parser.add_argument("--deepspeed", action="store_true", default=False, help="Use DeepSpeed to accelerate if available")
 parser.add_argument("--cuda_kernel", action="store_true", default=False, help="Use CUDA kernel for inference if available")
+parser.add_argument("--cpu", action="store_true", default=False, help="Force CPU mode (useful if GPU runs out of memory)")
 parser.add_argument("--gui_seg_tokens", type=int, default=120, help="GUI: Max tokens per generation segment")
 cmd_args = parser.parse_args()
 
@@ -53,11 +54,14 @@ from tools.i18n.i18n import I18nAuto
 
 i18n = I18nAuto(language="Auto")
 MODE = 'local'
+# Force CPU mode if --cpu flag is set (helps with MPS memory issues)
+device = "cpu" if cmd_args.cpu else None
 tts = IndexTTS2(model_dir=cmd_args.model_dir,
                 cfg_path=os.path.join(cmd_args.model_dir, "config.yaml"),
                 use_fp16=cmd_args.fp16,
                 use_deepspeed=cmd_args.deepspeed,
                 use_cuda_kernel=cmd_args.cuda_kernel,
+                device=device,
                 )
 # 支持的语言列表
 LANGUAGES = {
@@ -256,7 +260,10 @@ with gr.Blocks(title="IndexTTS Demo") as demo:
                     with gr.Row():
                         top_p = gr.Slider(label="top_p", minimum=0.0, maximum=1.0, value=0.8, step=0.01)
                         top_k = gr.Slider(label="top_k", minimum=0, maximum=100, value=30, step=1)
-                        num_beams = gr.Slider(label="num_beams", value=3, minimum=1, maximum=10, step=1)
+                        # PHASE 1 OPTIMIZATION: Changed default from 3 to 1 for 3x faster generation
+                        # Users can still increase to 3 for higher quality if needed
+                        num_beams = gr.Slider(label="num_beams", value=1, minimum=1, maximum=10, step=1, 
+                                            info=i18n("1=快速(推荐), 3=高质量但慢3倍"))
                     with gr.Row():
                         repetition_penalty = gr.Number(label="repetition_penalty", precision=None, value=10.0, minimum=0.1, maximum=20.0, step=0.1)
                         length_penalty = gr.Number(label="length_penalty", precision=None, value=0.0, minimum=-2.0, maximum=2.0, step=0.1)
